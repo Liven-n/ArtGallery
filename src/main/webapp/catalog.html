@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Каталог картин</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; background-color: #f4f7f6; }
+        
+        /* Меню */
+        .top-nav { background-color: #2c3e50; padding: 15px 20px; margin: -20px -20px 20px -20px; display: flex; gap: 20px; align-items: center; }
+        .top-nav a { color: white; text-decoration: none; font-size: 16px; font-weight: bold; padding: 5px 10px; border-radius: 4px; transition: 0.2s; }
+        .top-nav a:hover { background-color: #34495e; }
+        .top-nav .logout { margin-left: auto; background-color: #e74c3c; }
+        .top-nav .logout:hover { background-color: #c0392b; }
+
+        .filters { margin-bottom: 20px; background: white; padding: 15px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+        .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 20px; }
+        .card { background: white; border: 1px solid #ddd; border-radius: 8px; padding: 15px; cursor: pointer; transition: 0.2s; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+        .card:hover { transform: translateY(-5px); box-shadow: 0 5px 15px rgba(0,0,0,0.2); }
+        .card img { width: 100%; height: 200px; object-fit: cover; border-radius: 4px; }
+        
+        .modal { display: none; position: fixed; z-index: 1; left: 0; top: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.7); }
+        .modal-content { background-color: #fefefe; margin: 10% auto; padding: 20px; border: 1px solid #888; width: 50%; border-radius: 8px; position: relative; }
+        .close { color: #aaa; float: right; font-size: 28px; font-weight: bold; cursor: pointer; }
+        .close:hover { color: black; }
+        .modal img { width: 100%; max-height: 400px; object-fit: contain; }
+        .fav-btn { padding: 10px 15px; background-color: #e74c3c; color: white; border: none; border-radius: 5px; cursor: pointer; font-size: 16px; margin-top: 10px; }
+        .fav-btn:hover { background-color: #c0392b; }
+    </style>
+</head>
+<body>
+
+    <!-- НАВИГАЦИЯ -->
+    <div class="top-nav">
+        <a href="/ArtGallery/catalog.html">Каталог</a>
+        <a href="/ArtGallery/favorites.html">Избранное</a>
+        <a href="/ArtGallery/test.html">Тесты</a>
+        <a href="/ArtGallery/stats.html">Личный кабинет</a>
+        <a href="/ArtGallery/login.html" class="logout">Выйти</a>
+    </div>
+
+    <h1>Галерея картин</h1>
+    
+    <div class="filters">
+        <label>Фильтр по жанру: </label>
+        <select id="genreSelect" onchange="loadPaintings()">
+            <option value="">Все жанры</option>
+            <option value="Пейзаж">Пейзаж</option>
+            <option value="Абстракция">Абстракция</option>
+            <option value="Реализм">Реализм</option>
+            <option value="Импрессионизм">Импрессионизм</option>
+            <option value="Портрет">Портрет</option>
+            <option value="Постимпрессионизм">Постимпрессионизм</option>
+        </select>
+    </div>
+
+    <div id="catalog" class="grid"></div>
+
+    <div id="myModal" class="modal">
+        <div class="modal-content">
+            <span class="close" onclick="closeModal()">&times;</span>
+            <h2 id="modal-title"></h2>
+            <img id="modal-img" src="" alt="">
+            <p id="modal-artist"></p>
+            <p id="modal-details"></p>
+            <button id="favBtn" class="fav-btn" onclick="addToFavorites()">❤ Добавить в избранное</button>
+        </div>
+    </div>
+
+    <script>
+        let currentPaintingId = null;
+
+        async function loadPaintings() {
+            const genre = document.getElementById('genreSelect').value;
+            const response = await fetch('/ArtGallery/api/catalog?genre=' + encodeURIComponent(genre));
+            const paintings = await response.json();
+
+            const catalogDiv = document.getElementById('catalog');
+            catalogDiv.innerHTML = '';
+
+            if (paintings.length === 0) {
+                catalogDiv.innerHTML = '<h3 style="color:red;">Ничего не найдено</h3>';
+                return;
+            }
+
+            paintings.forEach(p => {
+                catalogDiv.innerHTML += `
+                    <div class="card" onclick="openPainting(${p.id})">
+                        <img src="/ArtGallery/${p.imageUrl}" alt="${p.title}">
+                        <h3>${p.title}</h3>
+                        <p>Художник: ${p.artistName || 'Неизвестен'}</p>
+                        <p>Год: ${p.yearCreated}</p>
+                    </div>
+                `;
+            });
+        }
+
+        async function openPainting(id) {
+            currentPaintingId = id;
+            const response = await fetch('/ArtGallery/api/painting?id=' + id);
+            
+            if (!response.ok) {
+                alert('Ошибка 404: Картина не найдена в базе данных.');
+                return;
+            }
+
+            const p = await response.json();
+            document.getElementById('modal-title').innerText = p.title;
+            document.getElementById('modal-img').src = '/ArtGallery/' + p.imageUrl;
+            document.getElementById('modal-artist').innerText = 'Художник: ' + (p.artistName || 'Неизвестен');
+            document.getElementById('modal-details').innerText = `Год: ${p.yearCreated} | Жанр: ${p.genre}`;
+            document.getElementById('myModal').style.display = 'block';
+        }
+
+        function closeModal() {
+            document.getElementById('myModal').style.display = 'none';
+            currentPaintingId = null;
+        }
+
+        async function addToFavorites() {
+            if (!currentPaintingId) return;
+            const response = await fetch('/ArtGallery/api/favorite', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: 'paintingId=' + currentPaintingId
+            });
+            const message = await response.text();
+            alert((response.ok ? '✅ ' : '❌ ') + message);
+        }
+
+        window.onclick = function(event) {
+            if (event.target === document.getElementById('myModal')) closeModal();
+        }
+
+        window.onload = loadPaintings;
+    </script>
+</body>
+</html>

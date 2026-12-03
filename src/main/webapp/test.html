@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Прохождение теста</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; background-color: #f4f7f6; }
+        .top-nav { background-color: #2c3e50; padding: 15px 20px; margin: -20px -20px 20px -20px; display: flex; gap: 20px; align-items: center; }
+        .top-nav a { color: white; text-decoration: none; font-size: 16px; font-weight: bold; padding: 5px 10px; border-radius: 4px; transition: 0.2s; }
+        .top-nav a:hover { background-color: #34495e; }
+        .top-nav .logout { margin-left: auto; background-color: #e74c3c; }
+        .top-nav .logout:hover { background-color: #c0392b; }
+
+        .question-block { background: white; padding: 20px; margin-bottom: 20px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+        .question-text { font-weight: bold; font-size: 18px; margin-bottom: 10px; }
+        .option { margin: 8px 0; display: block; cursor: pointer; }
+        .submit-btn { background-color: #2ecc71; color: white; padding: 12px 24px; border: none; border-radius: 5px; font-size: 16px; cursor: pointer; }
+        .submit-btn:hover { background-color: #27ae60; }
+        #result { margin-top: 20px; font-size: 24px; font-weight: bold; color: #2980b9; }
+        .admin-panel { background: #e8f4f8; padding: 15px; border-radius: 8px; margin-bottom: 20px; border: 1px solid #bce8f1; }
+    </style>
+</head>
+<body>
+
+    <div class="top-nav">
+        <a href="/ArtGallery/catalog.html">Каталог</a>
+        <a href="/ArtGallery/favorites.html">Избранное</a>
+        <a href="/ArtGallery/test.html">Тесты</a>
+        <a href="/ArtGallery/stats.html">Личный кабинет</a>
+        <a href="/ArtGallery/login.html" class="logout">Выйти</a>
+    </div>
+
+    <div class="admin-panel">
+        <b>Панель управления (БП 5):</b>
+        <button onclick="generateTest()" style="background: #3498db; color: white; border: none; padding: 8px 15px; border-radius: 4px; cursor: pointer; margin-left: 10px;">Сгенерировать новый тест</button>
+    </div>
+
+    <h1 id="testTitle">Тест: Знаток живописи</h1>
+    <p>Выберите один вариант ответа для каждого вопроса.</p>
+
+    <form id="testForm">
+        <div id="questionsContainer"></div>
+        <button type="button" class="submit-btn" onclick="submitTest()">Завершить тест</button>
+    </form>
+
+    <div id="result"></div>
+
+    <script>
+        let questionsData = [];
+        let currentTestId = 1;
+
+        const urlParams = new URLSearchParams(window.location.search);
+        if (urlParams.has('id')) {
+            currentTestId = urlParams.get('id');
+            document.getElementById('testTitle').innerText = 'Тест #' + currentTestId;
+        }
+
+        async function loadQuestions() {
+            const response = await fetch('/ArtGallery/api/test/get?id=' + currentTestId);
+            questionsData = await response.json();
+
+            const container = document.getElementById('questionsContainer');
+            container.innerHTML = '';
+
+            if (questionsData.length === 0) {
+                container.innerHTML = '<h3>Вопросы не найдены.</h3>';
+                return;
+            }
+
+            questionsData.forEach((q, index) => {
+                let html = `<div class="question-block">`;
+                html += `<div class="question-text">${index + 1}. ${q.text}</div>`;
+                html += `<label class="option"><input type="radio" name="q_${q.id}" value="A"> A) ${q.optionA}</label>`;
+                html += `<label class="option"><input type="radio" name="q_${q.id}" value="B"> B) ${q.optionB}</label>`;
+                html += `<label class="option"><input type="radio" name="q_${q.id}" value="C"> C) ${q.optionC}</label>`;
+                html += `<label class="option"><input type="radio" name="q_${q.id}" value="D"> D) ${q.optionD}</label>`;
+                html += `</div>`;
+                container.innerHTML += html;
+            });
+        }
+
+        async function generateTest() {
+            if (!confirm('Сгенерировать новый тест на основе случайных картин?')) return;
+
+            const response = await fetch('/ArtGallery/api/test/generate', { method: 'POST' });
+            const data = await response.json();
+
+            if (response.ok) {
+                alert('Тест успешно сгенерирован! ID: ' + data.testId);
+                window.location.href = '/ArtGallery/test.html?id=' + data.testId;
+            } else {
+                alert('Ошибка: ' + data.error);
+            }
+        }
+
+        async function submitTest() {
+            const answers = {};
+            questionsData.forEach(q => {
+                const selected = document.querySelector(`input[name="q_${q.id}"]:checked`);
+                if (selected) answers[q.id] = selected.value;
+            });
+
+            const response = await fetch('/ArtGallery/api/test/submit?id=' + currentTestId, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(answers)
+            });
+
+            const data = await response.json();
+
+            if (response.ok) {
+                document.getElementById('result').innerText = `Ваш результат: ${data.score} баллов!`;
+                document.querySelector('.submit-btn').style.display = 'none';
+            } else {
+                document.getElementById('result').innerText = 'Ошибка: ' + (data.error || 'Неизвестная ошибка');
+            }
+        }
+
+        window.onload = loadQuestions;
+    </script>
+</body>
+</html>

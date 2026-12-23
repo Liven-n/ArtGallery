@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Мое избранное</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; background-color: #f4f7f6; }
+        
+        .top-nav { background-color: #2c3e50; padding: 15px 20px; margin: -20px -20px 20px -20px; display: flex; gap: 20px; align-items: center; }
+        .top-nav a { color: white; text-decoration: none; font-size: 16px; font-weight: bold; padding: 5px 10px; border-radius: 4px; transition: 0.2s; }
+        .top-nav a:hover { background-color: #34495e; }
+        .top-nav .logout { margin-left: auto; background-color: #e74c3c; }
+        .top-nav .logout:hover { background-color: #c0392b; }
+
+        .controls { margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; }
+        .btn-fav-test { background-color: #9b59b6; color: white; padding: 10px 20px; border: none; border-radius: 5px; font-size: 16px; font-weight: bold; cursor: pointer; transition: 0.2s; }
+        .btn-fav-test:hover { background-color: #8e44ad; }
+
+        .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 20px; }
+        
+        .card { 
+            background: white; 
+            border: 1px solid #ddd; 
+            border-radius: 8px; 
+            padding: 15px; 
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1); 
+            position: relative; 
+            transition: 0.2s; 
+        }
+        .card:hover { transform: translateY(-5px); box-shadow: 0 5px 15px rgba(0,0,0,0.2); }
+        
+        .img-wrapper {
+            position: relative;
+            margin-bottom: 10px;
+        }
+        
+        .card img { width: 100%; height: 200px; object-fit: cover; border-radius: 4px; cursor: pointer; display: block; }
+        .card-info { cursor: pointer; }
+        
+        /* Кнопка удаления */
+        .btn-remove {
+            position: absolute;
+            top: 5px;
+            right: 5px;
+            background: rgba(255, 255, 255, 0.7);
+            color: #555;
+            border: none;
+            border-radius: 50%;
+            width: 24px;
+            height: 24px;
+            font-size: 18px;
+            font-weight: bold;
+            line-height: 22px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.2s;
+            padding: 0;
+            z-index: 10; /* Крестики поверх картинок */
+        }
+        .btn-remove:hover {
+            background: rgba(231, 76, 60, 0.9);
+            color: white;
+        }
+        
+        /* МОДАЛЬНОЕ ОКНО: Высокий z-index, чтобы перекрывать всё */
+        .modal { 
+            display: none; 
+            position: fixed; 
+            z-index: 9999; /* ОЧЕНЬ ВАЖНО: перекрывает крестики */
+            left: 0; 
+            top: 0; 
+            width: 100%; 
+            height: 100%; 
+            background-color: rgba(0,0,0,0.7); 
+        }
+        .modal-content { background-color: #fefefe; margin: 5% auto; padding: 20px; border: 1px solid #888; width: 60%; border-radius: 8px; position: relative; max-height: 85vh; overflow-y: auto; }
+        .close { color: #aaa; float: right; font-size: 28px; font-weight: bold; cursor: pointer; }
+        .close:hover { color: black; }
+        .modal img { width: 100%; max-height: 350px; object-fit: contain; margin-bottom: 15px; }
+        
+        #modal-desc { font-size: 15px; color: #333; line-height: 1.6; text-align: justify; background: #f9f9f9; padding: 20px; border-radius: 5px; border-left: 4px solid #3498db; }
+        #modal-desc b { color: #2c3e50; }
+    </style>
+</head>
+<body>
+
+    <div class="top-nav">
+        <a href="/ArtGallery/catalog.html">Каталог</a>
+        <a href="/ArtGallery/favorites.html">Избранное</a>
+        <a href="/ArtGallery/test.html">Тесты</a>
+        <a href="/ArtGallery/stats.html">Личный кабинет</a>
+        <a href="/ArtGallery/api/auth?action=logout" class="logout">Выйти</a>
+    </div>
+
+    <div class="controls">
+        <h1>Мое избранное</h1>
+        <button class="btn-fav-test" onclick="startFavTest()">🧠 Пройти тест по избранному</button>
+    </div>
+    
+    <div id="favoritesGrid" class="grid"></div>
+
+    <div id="myModal" class="modal">
+        <div class="modal-content">
+            <span class="close" onclick="closeModal()">&times;</span>
+            <h2 id="modal-title"></h2>
+            <img id="modal-img" src="" alt="">
+            <p id="modal-artist" style="font-weight: bold; font-size: 18px; margin-bottom: 5px;"></p>
+            <p id="modal-details" style="color: #666; margin-bottom: 15px;"></p>
+            <div id="modal-desc"></div>
+        </div>
+    </div>
+
+    <script>
+        async function loadFavorites() {
+            const response = await fetch('/ArtGallery/api/favorites_list');
+            if (response.status === 401) {
+                window.location.href = '/ArtGallery/login.html';
+                return;
+            }
+            const paintings = await response.json();
+            const grid = document.getElementById('favoritesGrid');
+            grid.innerHTML = '';
+
+            if (paintings.length === 0) {
+                grid.innerHTML = '<h3 style="color: #777;">У вас пока нет избранных картин.</h3>';
+                return;
+            }
+
+            paintings.forEach(p => {
+                grid.innerHTML += `
+                    <div class="card" id="card-${p.id}">
+                        <div class="img-wrapper">
+                            <img src="/ArtGallery/${p.imageUrl}" alt="${p.title}" onclick="openPainting(${p.id})">
+                            <button class="btn-remove" onclick="removeFromFavorites(${p.id})" title="Удалить из избранного">×</button>
+                        </div>
+                        <div class="card-info" onclick="openPainting(${p.id})">
+                            <h3>${p.title}</h3>
+                            <p>Художник: ${p.artistName || 'Неизвестен'}</p>
+                            <p>Год: ${p.yearCreated}</p>
+                        </div>
+                    </div>
+                `;
+            });
+        }
+
+        async function removeFromFavorites(id) {
+            if (!confirm('Удалить эту картину из избранного?')) return;
+            
+            const response = await fetch('/ArtGallery/api/favorite?paintingId=' + id, {
+                method: 'DELETE'
+            });
+            
+            const message = await response.text();
+            alert(message);
+            
+            if (response.ok) {
+                loadFavorites();
+            }
+        }
+
+        async function openPainting(id) {
+            const response = await fetch('/ArtGallery/api/painting?id=' + id);
+            if (!response.ok) return;
+            const p = await response.json();
+            document.getElementById('modal-title').innerText = p.title;
+            document.getElementById('modal-img').src = '/ArtGallery/' + p.imageUrl;
+            document.getElementById('modal-artist').innerText = 'Художник: ' + (p.artistName || 'Неизвестен');
+            document.getElementById('modal-details').innerText = `Год: ${p.yearCreated} | Жанр: ${p.genre}`;
+            document.getElementById('modal-desc').innerHTML = p.description || 'Описание пока отсутствует.';
+            document.getElementById('myModal').style.display = 'block';
+        }
+
+        function closeModal() {
+            document.getElementById('myModal').style.display = 'none';
+        }
+
+        async function startFavTest() {
+            const response = await fetch('/ArtGallery/api/test/generate_fav', { method: 'POST' });
+            const data = await response.json();
+
+            if (response.ok) {
+                window.location.href = '/ArtGallery/test.html?id=' + data.testId + '&type=fav';
+            } else {
+                alert('Ошибка: ' + data.error);
+            }
+        }
+
+        window.onclick = function(event) {
+            if (event.target === document.getElementById('myModal')) closeModal();
+        }
+
+        window.onload = loadFavorites;
+    </script>
+</body>
+</html>
